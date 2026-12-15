@@ -1,5 +1,10 @@
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === "/setup") {
+      const r = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/setWebhook?url=${url.origin}/`);
+      return new Response(await r.text());
+    }
     if (req.method !== "POST") return new Response("ok");
     const m = (await req.json()).message;
     if (!m?.text) return new Response("ok");
