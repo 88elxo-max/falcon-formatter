@@ -9,18 +9,26 @@ export default {
     const m = (await req.json()).message;
     if (!m?.text) return new Response("ok");
 
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "رتّب هذا النص ونظّمه وصحّح الأخطاء بدون تغيير المعنى:\n\n" + m.text }] }],
-        }),
-      }
-    );
-    const d = await r.json();
-    const out = d.candidates?.[0]?.content?.parts?.[0]?.text || "صار خطأ";
+    let out;
+    try {
+      const r = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": env.GEMINI_KEY,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: "رتّب هذا النص ونظّمه وصحّح الأخطاء بدون تغيير المعنى:\n\n" + m.text }] }],
+          }),
+        }
+      );
+      const d = await r.json();
+      out = d.candidates?.[0]?.content?.parts?.[0]?.text || "خطأ من Gemini: " + JSON.stringify(d).slice(0, 400);
+    } catch (e) {
+      out = "خطأ بالكود: " + e.message;
+    }
 
     await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
       method: "POST",
