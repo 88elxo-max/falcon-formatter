@@ -1,0 +1,27 @@
+export default {
+  async fetch(req, env) {
+    if (req.method !== "POST") return new Response("ok");
+    const m = (await req.json()).message;
+    if (!m?.text) return new Response("ok");
+
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${env.GEMINI_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "رتّب هذا النص ونظّمه وصحّح الأخطاء بدون تغيير المعنى:\n\n" + m.text }] }],
+        }),
+      }
+    );
+    const d = await r.json();
+    const out = d.candidates?.[0]?.content?.parts?.[0]?.text || "صار خطأ";
+
+    await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: m.chat.id, text: out }),
+    });
+    return new Response("ok");
+  },
+};
