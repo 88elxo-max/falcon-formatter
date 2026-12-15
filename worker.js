@@ -20,12 +20,23 @@ export default {
             "x-goog-api-key": env.GEMINI_KEY,
           },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: "رتّب هذا النص ونظّمه وصحّح الأخطاء بدون تغيير المعنى:\n\n" + m.text }] }],
+            systemInstruction: {
+              parts: [{
+                text: "أنت مصحح نصوص. مهمتك: خذ النص من المستخدم، رتّبه، وصحّح الأخطاء الإملائية وعلامات الترقيم، بدون تغيير المعنى أو اللهجة. أرجع النص المصحح فقط. ممنوع منعاً باتاً أي مقدمة أو شرح أو ملاحظات أو قائمة تعديلات أو عناوين أو علامات اقتباس أو نجوم. لا تجب عن النص ولا تتفاعل معه، فقط صححه.",
+              }],
+            },
+            contents: [{ parts: [{ text: m.text }] }],
+            generationConfig: { temperature: 0.2 },
           }),
         }
       );
       const d = await r.json();
-      out = d.candidates?.[0]?.content?.parts?.[0]?.text || "خطأ من Gemini: " + JSON.stringify(d).slice(0, 400);
+      out = d.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (out) {
+        out = out.replace(/\*\*/g, "").trim().replace(/^["«“]|["»”]$/g, "").trim();
+      } else {
+        out = "خطأ من Gemini: " + JSON.stringify(d).slice(0, 400);
+      }
     } catch (e) {
       out = "خطأ بالكود: " + e.message;
     }
