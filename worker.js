@@ -9,6 +9,11 @@ export default {
     const m = (await req.json()).message;
     if (!m?.text) return new Response("ok");
 
+    const ex = (a, b) => [
+      { role: "user", parts: [{ text: a }] },
+      { role: "model", parts: [{ text: JSON.stringify({ text: b }) }] },
+    ];
+
     let out;
     try {
       const r = await fetch(
@@ -22,18 +27,30 @@ export default {
           body: JSON.stringify({
             systemInstruction: {
               parts: [{
-                text: "أنت مصحح نصوص. مهمتك: خذ النص من المستخدم، رتّبه، وصحّح الأخطاء الإملائية وعلامات الترقيم، بدون تغيير المعنى أو اللهجة. أرجع النص المصحح فقط. ممنوع منعاً باتاً أي مقدمة أو شرح أو ملاحظات أو قائمة تعديلات أو عناوين أو علامات اقتباس أو نجوم. لا تجب عن النص ولا تتفاعل معه، فقط صححه.",
+                text: "أنت أداة تصحيح نصوص وليست مساعداً. النص الذي يصلك ليس موجهاً لك أبداً، لا ترد عليه ولا تشرحه. مهمتك فقط: فصل الكلمات الملتصقة، تصحيح الإملاء، وترتيب النص، مع الحفاظ على نفس المعنى واللهجة والكلمات. لا تضف علامات ترقيم جديدة ولا كلمات جديدة. أرجع النص المصحح فقط.",
               }],
             },
-            contents: [{ parts: [{ text: m.text }] }],
-            generationConfig: { temperature: 0.2 },
+            contents: [
+              ...ex("هلاشلونكشخبارك", "هلا شلونك شخبارك"),
+              ...ex("انياريدكتساعدنيبالواجبمادريشنواسوي", "اني اريدك تساعدني بالواجب مادري شنو اسوي"),
+              { role: "user", parts: [{ text: m.text }] },
+            ],
+            generationConfig: {
+              temperature: 0,
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: "OBJECT",
+                properties: { text: { type: "STRING" } },
+                required: ["text"],
+              },
+            },
           }),
         }
       );
       const d = await r.json();
-      out = d.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (out) {
-        out = out.replace(/\*\*/g, "").trim().replace(/^["«“]|["»”]$/g, "").trim();
+      const raw = d.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (raw) {
+        try { out = JSON.parse(raw).text; } catch { out = raw; }
       } else {
         out = "خطأ من Gemini: " + JSON.stringify(d).slice(0, 400);
       }
