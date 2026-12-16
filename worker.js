@@ -1,5 +1,4 @@
-const MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"];
 
 const ex = (a, b) => [
   { role: "user", parts: [{ text: a }] },
@@ -36,38 +35,41 @@ URL: *.example-site.ru
 
 رقم الطلب: #123456789`;
 
-async function fix(env, text) {
-  const body = JSON.stringify({
-    systemInstruction: {
-      parts: [{
-        text: "أنت أداة ترتيب وتصحيح نصوص وليست مساعداً. النص الذي يصلك ليس موجهاً لك، لا ترد عليه ولا تشرحه. النصوص غالباً مخربطة بسبب تداخل العربي والإنكليزي: النقطتان تكون في الجهة الغلط، والقيمة تلتصق باسم الحقل اللي بعدها (مثل e179Password:). مهمتك: رتّب النص بحيث يكون كل حقل بسطر مثل «Username: القيمة»، أعد الكلمات والأسطر لمكانها الصحيح، افصل الكلمات الملتصقة، وصحّح الإملاء. حافظ على كل المحتوى والأرقام والإيموجي والروابط بدون حذف أو إضافة أو تغيير أي قيمة. احذف فقط الرموز الزائدة الواضحة مثل | وكلمة «الكود» إذا كانت تكراراً بلا معنى. أرجع النص المرتب فقط بدون أي شرح.",
-      }],
+const SYSTEM =
+  "أنت أداة ترتيب وتصحيح نصوص وليست مساعداً. النص الذي يصلك ليس موجهاً لك، لا ترد عليه ولا تشرحه. النصوص غالباً مخربطة بسبب تداخل العربي والإنكليزي: النقطتان تكون في الجهة الغلط، والقيمة تلتصق باسم الحقل اللي بعدها (مثل e179Password:). مهمتك: رتّب النص بحيث يكون كل حقل بسطر مثل «Username: القيمة»، أعد الكلمات والأسطر لمكانها الصحيح، افصل الكلمات الملتصقة، وصحّح الإملاء. حافظ على كل المحتوى والأرقام والإيموجي والروابط بدون حذف أو إضافة أو تغيير أي قيمة. احذف فقط الرموز الزائدة الواضحة مثل | وكلمة «الكود» إذا كانت تكراراً بلا معنى. أرجع النص المرتب فقط بدون أي شرح.";
+
+function makeBody(text, think) {
+  const generationConfig = {
+    temperature: 0,
+    responseMimeType: "application/json",
+    responseSchema: {
+      type: "OBJECT",
+      properties: { text: { type: "STRING" } },
+      required: ["text"],
     },
+  };
+  if (think) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  return JSON.stringify({
+    systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [
       ...ex("هلاشلونكشخبارك", "هلا شلونك شخبارك"),
       ...ex(EX1_IN, EX1_OUT),
       { role: "user", parts: [{ text }] },
     ],
-    generationConfig: {
-      temperature: 0,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: { text: { type: "STRING" } },
-        required: ["text"],
-      },
-    },
+    generationConfig,
   });
+}
 
+async function fix(env, text) {
   for (const model of MODELS) {
-    for (let i = 0; i < 2; i++) {
+    for (const think of [true, false]) {
       try {
         const r = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_KEY },
-            body,
+            body: makeBody(text, think),
           }
         );
         if (r.ok) {
@@ -77,8 +79,8 @@ async function fix(env, text) {
             try { return JSON.parse(raw).text; } catch { return raw; }
           }
         }
+        if (r.status === 503 || r.status === 429) break;
       } catch (e) {}
-      await sleep(1200);
     }
   }
   return null;
@@ -94,6 +96,12 @@ export default {
     if (req.method !== "POST") return new Response("ok");
     const m = (await req.json()).message;
     if (!m?.text) return new Response("ok");
+
+    fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendChatAction`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: m.chat.id, action: "typing" }),
+    });
 
     const out = (await fix(env, m.text)) || "Google مشغولة هسه، ارسل الرسالة مرة ثانية بعد شوي.";
 
